@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Редактор узлов MATSim — коридор Райымбек</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c232c; --line:#30363d;
+    --txt:#e6edf3; --muted:#8b949e; --accent:#2da44e; --accent2:#388bfd;
+    --warn:#d29922; --danger:#d73a49; --brt:#e07800;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font:14px/1.45 system-ui,Segoe UI,Roboto,sans-serif;
+       background:var(--bg);color:var(--txt)}
+  header{display:flex;align-items:center;gap:14px;padding:10px 16px;
+         background:var(--panel);border-bottom:1px solid var(--line);
+         position:sticky;top:0;z-index:5;flex-wrap:wrap}
+  header h1{font-size:15px;margin:0;font-weight:700;white-space:nowrap}
+  select,input,button{font:inherit;color:var(--txt);background:var(--panel2);
+         border:1px solid var(--line);border-radius:6px;padding:5px 8px}
+  input[type=number]{width:74px}
+  button{cursor:pointer}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+  button.save{background:var(--accent2);border-color:var(--accent2);color:#fff;font-weight:600}
+  button:disabled{opacity:.5;cursor:default}
+  .viewtoggle{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .vt{border:none;border-radius:0;background:var(--panel2);padding:5px 12px}
+  .vt.active{background:var(--accent2);color:#fff;font-weight:600}
+  .grow{flex:1}
+  #dirty{color:var(--warn);font-weight:700;display:none}
+  main{display:grid;grid-template-columns:minmax(0,1fr) 430px;gap:0;
+       height:calc(100vh - 53px)}
+  #canvas{overflow:auto;padding:14px;background:#0a0d12}
+  #schema{width:100%;height:auto;border:1px solid var(--line);border-radius:8px;
+          background:#eef1f5}
+  #side{overflow:auto;border-left:1px solid var(--line);background:var(--panel);
+        padding:14px 16px}
+  .nodename{font-size:16px;font-weight:700;margin:0 0 2px}
+  .sub{color:var(--muted);font-size:12px;margin-bottom:12px}
+  h2{font-size:12px;letter-spacing:.06em;text-transform:uppercase;
+     color:var(--muted);margin:18px 0 8px;border-bottom:1px solid var(--line);
+     padding-bottom:4px}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line);
+        vertical-align:middle}
+  th{color:var(--muted);font-weight:600;font-size:11px}
+  .lid{font-family:ui-monospace,Consolas,monospace;font-size:12px}
+  .badge{display:inline-block;padding:1px 6px;border-radius:10px;font-size:11px;
+         font-weight:700}
+  .b-in{background:#1f6feb33;color:#79c0ff}
+  .b-out{background:#23863633;color:#7ee787}
+  .b-brt{background:#e0780033;color:var(--brt)}
+  .changed input{border-color:var(--warn);background:#3a2f12}
+  .turn-group{margin-bottom:10px;background:var(--panel2);border:1px solid var(--line);
+              border-radius:6px;padding:8px 10px}
+  .turn-group .head{font-family:ui-monospace,monospace;font-size:12px;margin-bottom:6px;
+                    color:#79c0ff;font-weight:700}
+  .turn{display:inline-flex;align-items:center;gap:4px;margin:2px 10px 2px 0;font-size:12px}
+  .turn input{transform:translateY(1px)}
+  .turn.blocked label{color:var(--danger);text-decoration:line-through}
+  .turn.uturn label{color:var(--warn)}
+  .hint{color:var(--muted);font-size:12px;margin:0 0 10px}
+  .hint code{background:var(--panel2);padding:1px 4px;border-radius:4px}
+  .lane-link{margin-bottom:12px;background:var(--panel2);border:1px solid var(--line);
+             border-radius:6px;padding:8px 10px}
+  .lane-link>.head{font-family:ui-monospace,monospace;font-size:12px;font-weight:700;
+                   color:#79c0ff;margin-bottom:6px}
+  .lane-row{display:flex;align-items:flex-start;gap:8px;padding:4px 0;
+            border-top:1px solid var(--line)}
+  .lane-row:first-of-type{border-top:none}
+  .lane-label{flex:0 0 78px;font-size:11px;color:var(--muted);padding-top:3px}
+  .exits{display:flex;flex-wrap:wrap;gap:4px 8px}
+  .exit{display:inline-flex;align-items:center;gap:3px;font-size:12px;
+        border:1px solid var(--line);border-radius:5px;padding:2px 6px;cursor:pointer}
+  .exit.on{background:#23863622;border-color:var(--accent);color:#7ee787}
+  .exit .elid{font-family:ui-monospace,monospace;font-size:10px;color:var(--muted)}
+  #status{margin-top:14px;font-size:12px;color:var(--muted);white-space:pre-wrap}
+  .actions{position:sticky;bottom:0;background:var(--panel);padding-top:12px;
+           margin-top:8px;border-top:1px solid var(--line);display:flex;gap:8px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Редактор узлов · Райымбек</h1>
+  <label>Вариант
+    <select id="variant"></select>
+  </label>
+  <label>Узел (запад→восток)
+    <select id="node"></select>
+  </label>
+  <span class="viewtoggle">
+    <button id="viewSchema" class="vt active">Схема</button>
+    <button id="viewTrace" class="vt">Трассировка</button>
+  </span>
+  <span class="grow"></span>
+  <span id="dirty">● несохранённые правки</span>
+  <button class="save" id="saveBtn" disabled>Сохранить XML</button>
+</header>
+
+<main>
+  <div id="canvas">
+    <img id="schema" alt="схема узла">
+  </div>
+  <div id="side">
+    <p class="nodename" id="nodeName">—</p>
+    <p class="sub" id="nodeSub"></p>
+
+    <h2>Линки узла — полосы и ёмкость</h2>
+    <table id="linksTbl">
+      <thead><tr><th>Link</th><th>Напр.</th><th>Полосы</th><th>Ёмкость</th><th>Modes</th></tr></thead>
+      <tbody></tbody>
+    </table>
+
+    <h2>Повороты по полосам</h2>
+    <p class="hint">Для каждой полосы захода отметь, на какие выходы она ведёт.
+       Слева = у осевой, справа = у бордюра. Сохраняется в <code>lanes.xml</code>
+       (влияет на QSim при <code>useLanes=true</code>).</p>
+    <div id="laneTurns"></div>
+
+    <div class="actions">
+      <button class="primary" id="applyBtn" disabled>Применить + перерисовать</button>
+      <button id="revertBtn" disabled>Сбросить</button>
+    </div>
+    <div id="status"></div>
+  </div>
+</main>
+
+<script>
+const $ = s => document.querySelector(s);
+let STATE = { nid:null, detail:null, view:"schema" };
+
+async function getJSON(url){ const r = await fetch(url); return r.json(); }
+async function postJSON(url, body){
+  const r = await fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},
+                            body:JSON.stringify(body||{})});
+  return r.json();
+}
+
+function setDirty(d){
+  $("#dirty").style.display = d ? "inline" : "none";
+  $("#saveBtn").disabled = !d;
+}
+
+async function boot(){
+  const c = await getJSON("/api/corridor");
+  const vsel = $("#variant");
+  vsel.innerHTML = c.variants.map(v=>`<option ${v===c.variant?"selected":""}>${v}</option>`).join("");
+  vsel.onchange = async ()=>{
+    const r = await postJSON("/api/variant",{variant:vsel.value});
+    fillNodes(r); selectNode(r.nodes[0].id);
+  };
+  fillNodes(c);
+  setDirty(c.dirty);
+  selectNode(c.nodes[0].id);
+}
+
+function fillNodes(c){
+  const nsel = $("#node");
+  nsel.innerHTML = c.nodes.map(n=>{
+    const label = n.name ? `${n.id} · ${n.name}` : n.id;
+    return `<option value="${n.id}">${label}</option>`;
+  }).join("");
+  nsel.onchange = ()=> selectNode(nsel.value);
+}
+
+function refreshSchema(){
+  const ep = STATE.view === "trace" ? "trace" : "render";
+  $("#schema").src = `/api/${ep}/${STATE.nid}.png?t=${Date.now()}`;
+}
+
+function setView(v){
+  STATE.view = v;
+  $("#viewSchema").classList.toggle("active", v === "schema");
+  $("#viewTrace").classList.toggle("active", v === "trace");
+  if(STATE.nid) refreshSchema();
+}
+$("#viewSchema").onclick = ()=> setView("schema");
+$("#viewTrace").onclick  = ()=> setView("trace");
+
+async function selectNode(nid){
+  STATE.nid = nid;
+  $("#node").value = nid;
+  $("#status").textContent = "загрузка…";
+  refreshSchema();
+  const d = await getJSON(`/api/node/${nid}`);
+  STATE.detail = d;
+  $("#nodeName").textContent = d.name || `Узел ${d.id}`;
+  $("#nodeSub").textContent =
+     `узел ${d.id} · вариант ${d.variant} · вход ${d.in_links.length} / выход ${d.out_links.length} · `
+     + `UTM (${(d.x/1000).toFixed(3)}, ${(d.y/1000).toFixed(3)}) км`;
+  renderLinks(d);
+  renderLaneTurns(d);
+  $("#status").textContent = "";
+  $("#applyBtn").disabled = true;
+  $("#revertBtn").disabled = true;
+}
+
+function renderLinks(d){
+  const all = [...d.in_links.map(l=>({...l,io:"in"})),
+               ...d.out_links.map(l=>({...l,io:"out"}))];
+  const tb = $("#linksTbl tbody");
+  tb.innerHTML = all.map(l=>{
+    const dirB = l.io==="in" ? `<span class="badge b-in">IN ${l.dir||""}</span>`
+                             : `<span class="badge b-out">OUT ${l.dir||""}</span>`;
+    const brtB = l.is_brt ? ` <span class="badge b-brt">BRT</span>` : "";
+    return `<tr data-lid="${l.id}">
+      <td class="lid">${l.id}${brtB}</td>
+      <td>${dirB}</td>
+      <td><input type="number" step="1" min="0" class="f-lanes"
+            value="${(+l.permlanes)}" data-orig="${(+l.permlanes)}"></td>
+      <td><input type="number" step="50" min="0" class="f-cap"
+            value="${(+l.capacity)}" data-orig="${(+l.capacity)}"></td>
+      <td style="color:var(--muted);font-size:11px">${l.modes.join(",")}</td>
+    </tr>`;
+  }).join("");
+  tb.querySelectorAll("input").forEach(i=> i.oninput = markDirtyForm);
+}
+
+function renderLaneTurns(d){
+  const box = $("#laneTurns");
+  if(!d.lane_links || !d.lane_links.length){
+    box.innerHTML = `<p class="sub">нет car-заходов</p>`; return;
+  }
+  box.innerHTML = d.lane_links.map(ll=>{
+    const rows = ll.per_lane.map((exits, li)=>{
+      const sel = new Set(exits);
+      const label = ll.nlanes===1 ? "единств."
+                  : li===0 ? "1 · осевая"
+                  : li===ll.nlanes-1 ? `${ll.nlanes} · бордюр`
+                  : `${li+1}`;
+      const boxes = ll.candidates.map(c=>{
+        const on = sel.has(c.id);
+        const id = `ln_${ll.id}__${li}__${c.id}`;
+        return `<label class="exit ${on?'on':''}" for="${id}">
+          <input type="checkbox" id="${id}" data-lid="${ll.id}" data-lane="${li}"
+                 data-exit="${c.id}" data-orig="${on?1:0}" ${on?'checked':''}>
+          →${c.dir}${c.uturn?' ↩':''} <span class="elid">${c.id}</span></label>`;
+      }).join("");
+      return `<div class="lane-row"><span class="lane-label">${label}</span>
+              <div class="exits">${boxes}</div></div>`;
+    }).join("");
+    return `<div class="lane-link"><div class="head">из ${ll.id} · заход с ${ll.dir} ·
+            ${ll.nlanes} пол. (слева→справа)</div>${rows}</div>`;
+  }).join("");
+  box.querySelectorAll("input").forEach(i=> i.onchange = markDirtyForm);
+}
+
+function collectChanges(){
+  const links = {};
+  $("#linksTbl tbody").querySelectorAll("tr").forEach(tr=>{
+    const lid = tr.dataset.lid;
+    const lanes = tr.querySelector(".f-lanes");
+    const cap = tr.querySelector(".f-cap");
+    const e = {};
+    if(+lanes.value !== +lanes.dataset.orig) e.permlanes = +lanes.value;
+    if(+cap.value   !== +cap.dataset.orig)   e.capacity  = +cap.value;
+    if(Object.keys(e).length) links[lid] = e;
+  });
+
+  // per-lane turn assignment, only for in-links the user touched
+  const state = {}, count = {}, changedLids = new Set();
+  $("#laneTurns").querySelectorAll("input[type=checkbox]").forEach(cb=>{
+    const lid = cb.dataset.lid, li = +cb.dataset.lane;
+    (state[lid] = state[lid] || {});
+    (state[lid][li] = state[lid][li] || []);
+    if(cb.checked) state[lid][li].push(cb.dataset.exit);
+    count[lid] = Math.max(count[lid]||0, li+1);
+    if((cb.checked?1:0) !== +cb.dataset.orig) changedLids.add(lid);
+  });
+  const lanes = {};
+  changedLids.forEach(lid=>{
+    const arr = [];
+    for(let i=0;i<count[lid];i++) arr.push(state[lid][i]||[]);
+    lanes[lid] = arr;
+  });
+  return {links, lanes};
+}
+
+function markDirtyForm(){
+  $("#linksTbl tbody").querySelectorAll("tr").forEach(tr=>{
+    const lanes = tr.querySelector(".f-lanes"), cap = tr.querySelector(".f-cap");
+    const ch = (+lanes.value!==+lanes.dataset.orig)||(+cap.value!==+cap.dataset.orig);
+    tr.classList.toggle("changed", ch);
+  });
+  $("#laneTurns").querySelectorAll(".exit").forEach(l=>{
+    l.classList.toggle("on", l.querySelector("input").checked);
+  });
+  const ch = collectChanges();
+  const has = Object.keys(ch.links).length || Object.keys(ch.lanes).length;
+  $("#applyBtn").disabled = !has;
+  $("#revertBtn").disabled = !has;
+}
+
+$("#applyBtn").onclick = async ()=>{
+  const payload = collectChanges();
+  $("#status").textContent = "применяю…";
+  const r = await postJSON(`/api/node/${STATE.nid}`, payload);
+  if(r.error){ $("#status").textContent = "ошибка: "+r.error; return; }
+  setDirty(r.dirty);
+  $("#status").textContent = `применено правок: ${r.changed}. Перерисовка…`;
+  await selectNode(STATE.nid);     // reload detail (orig values reset) + redraw
+  $("#status").textContent = `применено правок: ${r.changed}.`;
+};
+
+$("#revertBtn").onclick = ()=> selectNode(STATE.nid);
+
+$("#saveBtn").onclick = async ()=>{
+  $("#status").textContent = "сохраняю…";
+  const r = await postJSON("/api/save");
+  if(r.error){ $("#status").textContent = "ошибка: "+r.error; return; }
+  setDirty(false);
+  $("#status").textContent = `сохранено: ${r.saved}\nбэкап: ${r.backup||"—"}`;
+};
+
+boot().catch(e=> $("#status").textContent = "boot error: "+e);
+</script>
+</body>
+</html>

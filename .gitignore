@@ -1,0 +1,12 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Editor transient render cache + timestamped backups it writes next to data
+.render.png
+.trace.png
+*.xml.bak-*
+
+# OS
+.DS_Store
+Thumbs.db
